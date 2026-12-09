@@ -2,7 +2,7 @@
   "name": "Task Clock",
   "short_name": "Task Clock",
   "description": "タスク管理と作業時間記録をひとつにした個人向けアプリ",
-  "id": "./",
+  "id": "/task-clock/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
