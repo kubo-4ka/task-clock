@@ -1,5 +1,5 @@
 /* アプリ本体をキャッシュしてオフラインでも起動できるようにする（データはlocalStorage） */
-const CACHE = 'task-clock-v1.0.0-d';
+const CACHE = 'task-clock-v1.0.1';
 const CORE = [
   './', './index.html', './css/style.css',
   './js/util.js', './js/store.js', './js/sync.js', './js/report.js', './js/notify.js', './js/app.js',

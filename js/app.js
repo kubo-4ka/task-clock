@@ -48,6 +48,7 @@ function applyNav() {
   const pos = store.settings.navPosition;
   const bottom = pos === 'bottom' || (pos !== 'top' && matchMedia('(max-width: 760px)').matches);
   document.body.classList.toggle('nav-bottom', bottom);
+  document.documentElement.style.setProperty('--nav-h', (bottom ? $('#tabs').offsetHeight : 0) + 'px');
 }
 function openDlg(id) { const d = $('#' + id); if (!d.open) d.showModal(); }
 function closeDlg(id) { const d = $('#' + id); if (d.open) d.close(); }
@@ -732,7 +733,7 @@ function setView(v) {
   $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   renderView();
-  window.scrollTo({ top: 0 });
+  $('#main').scrollTo({ top: 0 });
 }
 
 /* ================= 設定 ================= */
@@ -1176,9 +1177,9 @@ function bindEvents() {
     } else if (/^[1-6]$/.test(e.key)) setView(['home', 'tasks', 'projects', 'records', 'report', 'settings'][+e.key - 1]);
   });
 
-  // ヘッダー高さ（張り付くフィルタ類の位置合わせ）
-  const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--header-h', $('.app-header').offsetHeight + 'px'));
-  ro.observe($('.app-header'));
+  // 下タブの高さ（中身がタブの上で終わるように）
+  const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--nav-h', (document.body.classList.contains('nav-bottom') ? $('#tabs').offsetHeight : 0) + 'px'));
+  ro.observe($('#tabs'));
   matchMedia('(max-width: 760px)').addEventListener('change', applyNav);
 
   window.addEventListener('beforeunload', e => {

@@ -585,3 +585,24 @@ body.compact .stat-row { gap: 8px; margin-bottom: 8px; }
 .rec-year > summary::before { content: '▸'; color: var(--muted); margin-right: 6px; display: inline-block; transition: transform .15s; }
 .rec-year[open] > summary::before { transform: rotate(90deg); }
 .rec-year > summary strong { flex: 1; }
+
+/* ---------- 画面の骨組み：ヘッダーとタブは動かさず、中身だけをスクロールする ---------- */
+html, body { height: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.app-header { position: static; flex: none; }
+main#main {
+  flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-gutter: stable; /* スクロールバーの有無で横にずれないよう、幅を常に確保 */
+  padding: 12px max(16px, calc((100% - 1248px) / 2)) 40px;
+}
+body.compact main#main { padding-top: 8px; }
+/* 下タブのときは、タブの上で中身が終わるようにする（スクロールバーがタブに重ならない） */
+body.nav-bottom main#main { padding-bottom: 24px; margin-bottom: var(--nav-h, 60px); }
+.sticky-bar { top: -12px; }
+body.compact .sticky-bar { top: -8px; }
+@media (max-width: 640px) {
+  main#main { padding: 10px 12px 40px; }
+  body.nav-bottom main#main { padding-bottom: 24px; }
+  .sticky-bar { top: -10px; }
+}
