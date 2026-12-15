@@ -308,7 +308,9 @@ function renderHome() {
   const cal = active.filter(t => !isToday(t) && t.due && t.due.slice(0, 10) === key);
   const carry = active.filter(t => t.today && t.todayDate && t.todayDate < key);
   const list = [...today, ...cal].sort(taskSort);
-  $('#todayHint').textContent = list.length ? `見積残り ${fmtMin(list.reduce((a, t) => a + Math.max(0, t.estimateMin - taskActualSec(t.id) / 60), 0))}` : '';
+  const remOf = t => Math.max(0, t.estimateMin - taskActualSec(t.id) / 60), rem = list.reduce((a, t) => a + remOf(t), 0), th = $('#todayHint');
+  th.textContent = rem ? `タスク全体の残り ${fmtMin(rem)}` : '';
+  th.title = rem ? `ここに並んだタスクの、見積の残り（見積−実績）の合計です（今日1日分の量ではありません）。\n${list.filter(remOf).map(t => `・${t.title}：${fmtMin(remOf(t))}`).join('\n')}` : '';
   $('#todayList').innerHTML = (carry.length ? `<div class="empty">前日までの Today に未完了が ${carry.length}件あります <button class="btn small primary" data-act="carry">今日に引き継ぐ</button> <button class="btn small ghost" data-act="carry-clear">外す</button></div>` : '')
     + (list.length ? list.map(t => taskCard(t)).join('') : '<div class="empty">Next などの ☆ で今日やることを選びます</div>')
     + (doneToday.length ? `<details><summary>今日完了 ${doneToday.length}件</summary><div class="task-list">${doneToday.map(t => taskCard(t)).join('')}</div></details>` : '');
@@ -336,15 +338,11 @@ function overtimeStat() {
 function renderTimeline(recs, gaps, ws) {
   const key = todayKey(), d0 = bizDayStartOfKey(key);
   const items = recs.filter(r => r.kind === 'actual' || r.source !== 'estimate');
-  const anchor = ws.start ?? (ws.fixed ?? Math.max(d0, now() - 2 * HOUR_MS));
-  let from = Math.min(anchor, ...items.map(r => r.startedAt));
-  let to = Math.max(now(), from + 9 * HOUR_MS, ...items.map(r => r.endedAt));
-  from = Math.max(d0, Math.floor(from / HOUR_MS) * HOUR_MS);
-  to = Math.min(d0 + DAY_MS, Math.ceil(to / HOUR_MS) * HOUR_MS);
+  // 1日（24時間）を横に並べ、はみ出す分はスクロール（‹ ›・ドラッグ）で見る。最初は始業か今の少し前を左端に
+  const from = d0, to = d0 + DAY_MS;
   const span = to - from, x = t => ((Math.max(from, Math.min(to, t)) - from) / span) * 100;
   const html = [];
-  const step = span > 14 * HOUR_MS ? 2 : 1;
-  for (let h = from; h < to; h += step * HOUR_MS) html.push(`<span class="tl-tick" style="left:${x(h)}%">${new Date(h).getHours()}</span>`);
+  for (let h = from; h < to; h += HOUR_MS) html.push(`<span class="tl-tick" style="left:${x(h)}%">${new Date(h).getHours()}</span>`);
   for (const [s, e] of gaps) html.push(`<span class="tl-gap" data-act="gap" data-s="${s}" data-e="${e}" style="left:${x(s)}%;width:${x(e) - x(s)}%" title="未記録 ${fmtTime(s)}–${fmtTime(e)}"></span>`);
   for (const r of items) {
     const title = `${fmtTime(r.startedAt)}–${fmtTime(r.endedAt)} ${r.levels.filter(Boolean).join(' › ')} (${fmtDur(r.durationSec)})`;
@@ -352,6 +350,13 @@ function renderTimeline(recs, gaps, ws) {
   }
   html.push(`<span class="tl-now" style="left:${x(now())}%"></span>`);
   $('#timeline').innerHTML = html.join('');
+  const sc = $('#timelineScroll');
+  if (sc._day !== key + ws.start && sc.clientWidth) { // 見えている時に1回だけ：今が右寄りに入り、できるだけ始業から見える位置へ
+    sc._day = key + ws.start;
+    const first = Math.min(ws.start ?? Infinity, ws.fixed ?? Infinity, ...items.map(r => r.startedAt), now() - 2 * HOUR_MS), vis = sc.clientWidth / sc.scrollWidth * span;
+    const left = Math.max(first - HOUR_MS, Math.min(now(), to) + HOUR_MS - vis);
+    sc.scrollLeft = Math.max(0, (left - from) / span * sc.scrollWidth); sc._updateHint?.();
+  }
   const s = store.settings;
   const startText = ws.start == null ? (s.workStartMode === 'fixed' && isWorkday(key) ? `始業 ${s.workStart} 予定` : '最初の計測で始業') : `始業 ${fmtTime(ws.start)}${ws.fixed != null && ws.start === ws.fixed ? '（設定）' : '（最初の記録）'}`;
   $('#timelineHint').textContent = `${startText}${ws.closed ? '・終業済み' : ''}　${s.gapMinMinutes}分以上の空きを未記録として表示`;
@@ -460,7 +465,7 @@ function renderRecords() {
     const hol = holidayName(dk), un = list.filter(r => !r.taskId).length;
     return `<details class="rec-day" data-group="d:${dk}" ${isOpen('d:' + dk) ? 'open' : ''}>
       <summary><strong class="${hol ? 'holiday' : ''}">${fmtDayFull(dk)}${hol && !/曜$/.test(hol) ? ' ' + esc(hol) : ''}</strong><span class="muted small">${list.length}件・${totals(list)}${un ? `・<span class="warn-text">未割当${un}</span>` : ''}</span></summary>
-      ${isOpen('d:' + dk) ? list.map(recordRow).join('') : ''}
+      ${isOpen('d:' + dk) ? taskTotalsHtml(list) + list.map(recordRow).join('') : ''}
     </details>`;
   };
   const monthHtml = (mk, days) => `<details class="rec-month" data-group="m:${mk}" ${isOpen('m:' + mk) ? 'open' : ''}>
@@ -474,6 +479,23 @@ function renderRecords() {
       ${isOpen('y:' + yk) ? [...months.entries()].map(([mk, days]) => monthHtml(mk, days)).join('') : ''}
     </details>`;
   }).join('');
+}
+/* その日のタスク別合計（同じタスクを何回かに分けて作業した時に、合計がひと目で分かるように） */
+function taskTotalsHtml(list) {
+  const m = new Map();
+  for (const r of list) {
+    const t = r.taskId ? getTask(r.taskId) : null, lv = r.levels.filter(Boolean);
+    const k = r.kind + '|' + (t ? 't:' + t.id : 'l:' + lv.join(' › '));
+    if (!m.has(k)) m.set(k, { kind: r.kind, t, lv, color: projectColorOf(r), sec: 0, n: 0 });
+    const g = m.get(k); g.sec += r.durationSec; g.n++;
+  }
+  const rows = [...m.values()].sort((a, b) => (a.kind === 'plan') - (b.kind === 'plan') || b.sec - a.sec);
+  if (rows.length < 2 && !rows.some(g => g.n > 1)) return '';
+  return `<div class="rec-sum"><div class="rec-sum-h muted small">タスク別の合計</div>${rows.map(g => `<div class="rec-sum-row ${g.kind}" style="--pc:${g.color}">
+      <span class="rec-sum-name">${g.t ? esc(g.t.title) : esc(g.lv.join(' › ')) || '（未設定）'}${g.t && g.lv[0] ? ` <small class="muted">${esc(g.lv[0])}</small>` : ''}${g.t ? '' : ' <span class="chip warn">未割当</span>'}${g.kind === 'plan' ? ' <span class="chip">予定</span>' : ''}</span>
+      <span class="muted small">${g.n > 1 ? `${g.n}回` : ''}</span>
+      <span class="rec-sum-dur">${fmtDur(g.sec)}</span>
+    </div>`).join('')}</div>`;
 }
 function recordRow(r) {
   const t = r.taskId ? getTask(r.taskId) : null;
@@ -734,13 +756,31 @@ function setView(v) {
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   renderView();
   $('#main').scrollTo({ top: 0 });
+  pushNav();
 }
+/* 画面の移動をブラウザの履歴に残す：Alt+← ・マウスの戻るボタン・ヘッダーの「← 戻る」で前の画面に戻れる */
+const navKey = () => ui.view === 'tasks' ? `tasks/${ui.taskState}` : ui.view;
+let navRestoring = false;
+function pushNav() {
+  if (navRestoring) return;
+  const k = navKey(), cur = history.state; if (cur?.k === k) return;
+  const st = { k, v: ui.view, ts: ui.taskState, i: cur?.k ? (cur.i || 0) + 1 : 0 }, url = location.pathname + location.search + '#' + k;
+  if (cur?.k) history.pushState(st, '', url); else history.replaceState(st, '', url);
+  updNavBack();
+}
+function updNavBack() { $('#navBack').hidden = !history.state?.i || store.settings.showNavBack === false; }
+window.addEventListener('popstate', e => {
+  const s = e.state; if (!s?.v) return;
+  navRestoring = true; ui.taskState = s.ts || ui.taskState;
+  setView(VIEWS.includes(s.v) ? s.v : 'home'); navRestoring = false; updNavBack();
+});
+const VIEWS = ['home', 'tasks', 'projects', 'records', 'report', 'settings'];
 
 /* ================= 設定 ================= */
 function renderSettings() {
   const s = store.settings;
   const set = (id, v) => { const el = $(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; };
-  set('#setTheme', s.theme); set('#setDensity', s.density); set('#setNav', s.navPosition); set('#setClock', s.clockEnabled !== false);
+  set('#setTheme', s.theme); set('#setDensity', s.density); set('#setNav', s.navPosition); set('#setClock', s.clockEnabled !== false); set('#setNavBack', s.showNavBack !== false);
   set('#setBase', hhmmFromMinutes(num(s.baseMinutes, 480))); set('#setBoundary', s.dayBoundary); set('#setStartMode', s.workStartMode);
   set('#setWorkStart', s.workStart); set('#setGap', s.gapMinMinutes); set('#setMinSec', s.minRecordSec); set('#setLong', s.longTimerHours);
   set('#setOverLimit', s.monthOverLimitHours); set('#setSessionIdle', s.sessionIdleHours);
@@ -822,6 +862,7 @@ function bindSettings() {
   on('#setDensity', 'change', el => { s.density = el.value; applyTheme(); });
   on('#setNav', 'change', el => { s.navPosition = el.value; applyNav(); });
   on('#setClock', 'change', el => { s.clockEnabled = el.checked; tickClock(); });
+  on('#setNavBack', 'change', el => { s.showNavBack = el.checked; updNavBack(); });
   on('#setBase', 'change', el => { s.baseMinutes = minutesFromHHMM(el.value, 480); });
   on('#setBoundary', 'change', el => { s.dayBoundary = el.value || '00:00'; });
   on('#setStartMode', 'change', el => { s.workStartMode = el.value; });
@@ -1045,7 +1086,9 @@ function bindEvents() {
   $$('[data-goto]').forEach(b => b.onclick = () => { if (b.dataset.state) ui.taskState = b.dataset.state; setView(b.dataset.goto); });
 
   // タスク
-  $('#stateFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.taskState = b.dataset.state; renderTasks(); } });
+  $('#stateFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.taskState = b.dataset.state; renderTasks(); pushNav(); } });
+  $('#navBack').onclick = () => history.back();
+  $('#brandHome').onclick = () => setView('home'); $('#brandHome').onkeydown = e => { if (e.key === 'Enter') setView('home'); };
   $('#taskProjectFilter').onchange = renderTasks;
   $('#taskSearch').oninput = renderTasks;
   ['state', 'repeat', 'dueDate', 'dueTime'].forEach(n => $('#taskForm')[n].addEventListener('change', toggleTaskFields));
@@ -1174,7 +1217,7 @@ function bindEvents() {
         if (l.taskId && getTask(l.taskId)) startForTask(l.taskId);
         else { startTimer({ levels: l.levels, tags: l.tags }); commit(); }
       }
-    } else if (/^[1-6]$/.test(e.key)) setView(['home', 'tasks', 'projects', 'records', 'report', 'settings'][+e.key - 1]);
+    } else if (/^[1-6]$/.test(e.key)) setView(VIEWS[+e.key - 1]);
   });
 
   // 下タブの高さ（中身がタブの上で終わるように）
@@ -1194,7 +1237,7 @@ function bindEvents() {
 
 /* ================= 横スクロールの矢印 ================= */
 function setupScrollHints() {
-  $$('.scroll-x').forEach(el => {
+  $$('.scroll-x, .tl-scroll').forEach(el => {
     const wrap = document.createElement('div');
     wrap.className = 'scroll-wrap';
     el.parentNode.insertBefore(wrap, el);
@@ -1215,6 +1258,13 @@ function setupScrollHints() {
     el.addEventListener('scroll', update, { passive: true });
     new ResizeObserver(update).observe(el);
     el._updateHint = update;
+    if (el.classList.contains('tl-scroll')) { // マウスでつかんで横に動かせる（少しでも動かしたらクリックとはみなさない）
+      let sx = 0, sl = 0, moved = false, down = false;
+      el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; down = true; moved = false; sx = e.clientX; sl = el.scrollLeft; });
+      window.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - sx; if (Math.abs(dx) > 4) moved = true; if (moved) el.scrollLeft = sl - dx; });
+      window.addEventListener('pointerup', () => { down = false; });
+      el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+    }
   });
 }
 /* 選択中のボタンを横スクロール内で見える位置へ */
@@ -1281,6 +1331,7 @@ function setupPwa() {
   setupScrollHints();
   setupPwa();
   renderAll();
+  pushNav();
   tickClock();
   setInterval(() => { tickClock(); updateElapsed(); }, 1000);
   let lastDay = todayKey();

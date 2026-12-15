@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS = {
   density: 'normal',         // normal / compact
   navPosition: 'auto',       // auto（狭い画面は下）/ top / bottom
   clockEnabled: true,
+  showNavBack: true,         // ヘッダーの「← 戻る」
   durUnit: 'hm',
   // 勤務と時間
   baseMinutes: 480,          // 勤務日の基準時間（休日は0＝全て休日作業）

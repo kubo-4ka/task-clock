@@ -606,3 +606,21 @@ body.compact .sticky-bar { top: -8px; }
   body.nav-bottom main#main { padding-bottom: 24px; }
   .sticky-bar { top: -10px; }
 }
+
+/* ---------- ロゴでホーム・戻る ---------- */
+#brandHome { cursor: pointer; display: inline-flex; align-items: center; gap: inherit; }
+.help-hint[title]:not([title=""]) { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+/* ---------- タイムライン：24時間を横スクロール ---------- */
+.tl-scroll { overflow-x: auto; scrollbar-width: thin; cursor: grab; border-radius: 8px; }
+.tl-scroll .timeline { width: max(100%, 1440px); }
+.tl-scroll:active { cursor: grabbing; }
+
+/* ---------- 記録：日ごとのタスク別合計 ---------- */
+.rec-sum { margin: 2px 8px 8px 22px; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--bg-2); }
+.rec-sum-h { margin-bottom: 2px; }
+.rec-sum-row { display: grid; grid-template-columns: 1fr auto 5.5em; gap: 10px; align-items: baseline; padding: 2px 0 2px 8px; border-left: 3px solid var(--pc, var(--accent)); margin: 2px 0; font-size: 13px; }
+.rec-sum-row.plan { opacity: .7; border-left-style: dashed; }
+.rec-sum-dur { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+@media (max-width: 760px) { .rec-sum { margin-left: 8px; } }
+.scroll-wrap > .tl-scroll { flex: 1; min-width: 0; }
