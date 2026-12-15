@@ -1,7 +1,7 @@
 'use strict';
 /* データ層：保存・正規化・マージ・集計の元になる問い合わせ */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const DATA_KEY = 'taskClock.data.v1';
 const SETTINGS_KEY = 'taskClock.settings.v1';
 const TIMER_KEY = 'taskClock.timer.v1';
@@ -458,7 +458,9 @@ function stopTimer({ endAt = now(), discard = false } = {}) {
 function taskAlert(t) {
   const s = store.settings;
   if (t.done) return null;
-  if (t.due) {
+  if (t.due && t.state === 'calendar') { // 予定は開始日時なので、その日のうちは超過にしない（翌日以降は完了忘れ）
+    if (t.due.slice(0, 10) < todayKey()) return { kind: 'cal_forgot', severity: 'warning', label: '完了忘れ', detail: `予定 ${fmtDue(t.due)} のまま完了になっていません（終わっていれば ✓、まだなら日時を変更）` };
+  } else if (t.due) {
     const dueTs = parseLocalDateTime(t.due);
     const limit = t.due.length <= 10 ? dueTs + DAY_MS : dueTs;
     if (!Number.isNaN(dueTs) && limit < now()) return { kind: 'overdue', severity: 'critical', label: '期限超過', detail: `期限 ${fmtDue(t.due)}` };

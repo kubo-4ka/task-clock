@@ -556,7 +556,8 @@ function saveTaskDialog() {
   const f = $('#taskForm');
   const title = f.title.value.trim();
   if (!title) return false;
-  const due = f.dueDate.value ? f.dueDate.value + (f.dueTime.value ? 'T' + f.dueTime.value : '') : '';
+  const date = f.dueDate.value || (f.repeat.value ? todayKey() : ''); // 繰り返しだけ選んで日付が空なら今日から
+  const due = date ? date + (f.dueTime.value ? 'T' + f.dueTime.value : '') : '';
   const fields = {
     title, state: f.state.value, projectId: f.project.value.trim() ? findOrCreateProject(f.project.value) : '',
     category: f.category.value.trim(), tags: parseTagText(f.tags.value), due, repeat: due ? f.repeat.value : '', review: f.review.value,
@@ -795,6 +796,7 @@ function renderSettings() {
   $('#notifyPerm').className = 'chip ' + (perm === 'granted' ? 'ok' : perm === 'denied' ? 'danger' : '');
   $('#syncStatus').innerHTML = syncStatusChips() + `<span class="chip">タスク ${store.data.tasks.length} / Project ${store.data.projects.length} / 記録 ${store.data.records.length}</span>`;
   const standalone = matchMedia('(display-mode: standalone)').matches;
+  $('#appVersion').textContent = `Task Clock ${APP_VERSION}`;
   $('#installInfo').textContent = standalone ? 'アプリとして起動中です。' : location.protocol === 'file:' ? 'ファイルを直接開いています。インストール・OS通知・フォルダ連携を使うには tools/start_app.bat か https の公開先から開いてください。' : 'ブラウザのメニュー（またはヘッダーの「インストール」）からアプリとしてインストールできます。';
 }
 /* ================= 休日カレンダー ================= */
@@ -1092,6 +1094,10 @@ function bindEvents() {
   $('#taskProjectFilter').onchange = renderTasks;
   $('#taskSearch').oninput = renderTasks;
   ['state', 'repeat', 'dueDate', 'dueTime'].forEach(n => $('#taskForm')[n].addEventListener('change', toggleTaskFields));
+  $('#taskForm').repeat.addEventListener('change', () => { // 繰り返しは日付が無いと保存できないので、空なら今日を入れる
+    const f = $('#taskForm');
+    if (f.repeat.value && !f.dueDate.value) { f.dueDate.value = todayKey(); toggleTaskFields(); toast('繰り返しには日付が要るので、今日を入れました'); }
+  });
   $('[data-est]').addEventListener('click', e => { const b = e.target.closest('button'); if (b) $('#taskForm').estimate.value = estText(+b.dataset.v); });
   $('#taskForm').addEventListener('submit', e => { if (!saveTaskDialog()) e.preventDefault(); });
   $('#taskDeleteBtn').onclick = () => {
