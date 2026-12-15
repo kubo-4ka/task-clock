@@ -331,7 +331,7 @@ function isToday(t) { return t.today && (!t.todayDate || t.todayDate === todayKe
 
 /* ---------- タスク操作 ---------- */
 function addTask(fields) {
-  const t = normTask({ ...fields, id: uid('t'), createdAt: now() });
+  const t = normTask({ ...fields, id: fields.id || uid('t'), createdAt: now() });
   touch(t);
   store.data.tasks.push(t);
   idx.task.set(t.id, t);
@@ -346,18 +346,52 @@ function updateTask(id, fields) {
     const wasDone = !!t.doneAt;
     t.doneAt = fields.done ? (t.doneAt || now()) : 0;
     if (fields.done && !wasDone) t.spawnedId = spawnNextOccurrence(t);
+    if (!fields.done && wasDone) dropUntouchedSpawn(t); // 未完了に戻したら、作った次回も（まだ手を付けていなければ）消す
   }
   touch(t);
   if (rename) { rebuildIndex(); syncRecordsOfTask(id); }
   return t;
 }
-/* 繰り返しタスクを完了したら次回分を作る */
+/* 繰り返しタスクを完了したら次回分を作る。
+ * 2台のPCで同じ回を完了しても二重にならないよう、IDは「元のタスク＋次回の日時」から決める */
+const seriesRoot = id => String(id).split('-')[0];
+const nextOccId = (t, due) => (seriesRoot(t.id) + '-' + due.replace(/\D/g, '')).slice(0, 64);
 function spawnNextOccurrence(t) {
   if (!t.repeat || !t.due) return '';
   const due = nextOccurrence(t.due, t.repeat);
   if (!due) return '';
+  const nid = nextOccId(t, due);
+  if (getTask(nid)) return ''; // 既にある（完了を押し直した・もう1台で作った）
   const { id, createdAt, updatedAt, updatedBy, done, doneAt, today, todayDate, spawnedId, ...rest } = t;
-  return addTask({ ...rest, due }).id;
+  return addTask({ ...rest, due, id: nid }).id;
+}
+function dropUntouchedSpawn(t) {
+  const s = t.spawnedId && getTask(t.spawnedId);
+  if (s && !s.done && !taskActualSec(s.id) && !store.data.records.some(r => r.taskId === s.id)) deleteTask(s.id);
+  t.spawnedId = '';
+}
+/* 同じ繰り返しの未完了が同じ日時に2つあれば1つにまとめる（以前の版や2台のPCのすれ違いでできた分身）。
+ * 実績のある方は前の回なので完了にし、実績の無い方を次回として残す。どちらも実績が無ければ新しい方を消す */
+function mergeRecurringTwins() {
+  const groups = new Map(); let n = 0;
+  for (const t of store.data.tasks) {
+    if (t.done || !t.repeat || !t.due) continue;
+    const k = [cmpKey(t.title), t.projectId, t.repeat, t.due].join('|');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const used = list.filter(t => store.data.records.some(r => r.taskId === t.id && r.kind === 'actual'));
+    const fresh = list.filter(t => !used.includes(t)).sort((a, b) => a.createdAt - b.createdAt);
+    if (!fresh.length) continue; // どちらにも実績がある：自動ではまとめない
+    for (const t of used) {
+      const last = Math.max(0, ...store.data.records.filter(r => r.taskId === t.id && r.kind === 'actual').map(r => r.endedAt));
+      t.doneAt = last || now(); t.done = true; t.spawnedId = fresh[0].id; touch(t); n++;
+    }
+    for (const t of fresh.slice(1)) { deleteTask(t.id); n++; }
+  }
+  return n;
 }
 /* 日時固定（Calendar）の繰り返しは、過ぎた回を自動で次回へ送る（定例会議など） */
 function rollRecurring() {
@@ -368,7 +402,7 @@ function rollRecurring() {
     while (parseDateKey(due.slice(0, 10)) < today0 && guard++ < 400) due = nextOccurrence(due, t.repeat);
     if (due !== t.due) { t.due = due; touch(t); n++; }
   }
-  return n;
+  return n + mergeRecurringTwins();
 }
 function deleteTask(id) {
   store.data.tasks = store.data.tasks.filter(t => t.id !== id);

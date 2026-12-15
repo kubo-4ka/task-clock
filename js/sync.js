@@ -81,6 +81,7 @@ async function mergeLatestFromDir() {
 function mergeText(text, name) {
   const parsed = parseImport(text, name);
   const r = mergeData(parsed.data);
+  rollRecurring(); // 取り込んだ分で日付が過ぎた繰り返しを送り、分身があればまとめる
   // 休日一覧は、より新しく編集された方を採用
   let holidayMsg = '';
   const h = parsed.holidays;
