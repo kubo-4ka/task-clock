@@ -1007,8 +1007,11 @@ async function endOfDay() {
   if (!r) return;
   if (store.timer.running) await doStop();
   store.settings.closedDay = todayKey(); saveSettings();
-  if (store.dirty) { try { toast(await exportNow()); } catch (e) { toast('エクスポート失敗: ' + e.message); } }
-  else toast('お疲れさまでした');
+  // チーム版と同じく、1回の終業で「お疲れさまでした」まで出す（エクスポートの結果も添える）
+  if (store.dirty) {
+    try { toast(`お疲れさまでした。${await exportNow()}`, null, 6000); }
+    catch (e) { toast(`お疲れさまでした。ただしエクスポートに失敗しました（${e.message}）。設定の「バックアップ・端末間の引き継ぎ」から書き出してください`, null, 10000); }
+  } else toast('お疲れさまでした。エクスポートも済んでいます');
   renderAll();
 }
 
