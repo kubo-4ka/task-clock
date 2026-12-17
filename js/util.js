@@ -11,6 +11,11 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 function uid(prefix) {
   return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
+/* 合計を変えずに n 個へ分ける（整数なら余りを前から1ずつ配る） */
+function evenParts(total, n) {
+  if (!Number.isInteger(total)) return Array(n).fill(Math.round(total / n * 100) / 100);
+  return Array.from({ length: n }, (_, i) => Math.floor(total / n) + (i < total % n ? 1 : 0));
+}
 function now() { return Date.now(); }
 function pad(n) { return String(n).padStart(2, '0'); }
 function readJSON(s) { try { return JSON.parse(s); } catch { return null; } }

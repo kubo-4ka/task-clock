@@ -396,6 +396,7 @@ table.est td.under { color: var(--ok); }
 .dlg header, .dlg footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
 .dlg header { justify-content: space-between; border-bottom: 1px solid var(--line); }
 .dlg footer { border-top: 1px solid var(--line); }
+@media (max-width: 480px) { #taskForm footer { gap: 6px; padding-inline: 10px; } #taskForm footer .btn { padding-inline: 8px; } }
 .dlg-body { padding: 4px 14px 10px; overflow-y: auto; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: end; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }

@@ -29,6 +29,8 @@ let toastTimer = null;
 function toast(msg, action = null, ms = 4000) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}<button class="toast-x" aria-label="閉じる">×</button>`;
+  // 開いているダイアログの裏に隠れないよう、一番手前のダイアログの中へ移す
+  ([...$$('dialog[open]')].pop() || document.body).appendChild(el);
   el.hidden = false;
   if (action) el.querySelector('button').onclick = () => { el.hidden = true; action.fn(); };
   el.querySelector('.toast-x').onclick = () => { el.hidden = true; };
@@ -252,6 +254,7 @@ function taskCard(t, { stateSelect = false } = {}) {
     </div>
     <div class="task-actions">
       ${sel}
+      ${t.done ? `<button class="mini-btn" data-act="copy-task" data-id="${t.id}" title="このタスクをコピーして、新しいタスクを作る">コピー</button>` : ''}
       ${t.done ? '' : `<button class="mini-btn ${isToday(t) ? 'on' : ''}" data-act="today" data-id="${t.id}" title="今日やる">${isToday(t) ? '★' : '☆'}</button>`}
       ${t.done ? '' : `<button class="play ${running ? 'on' : ''}" data-act="play" data-id="${t.id}" title="${running ? '停止' : '計測開始'}">${running ? '■' : '▶'}</button>`}
     </div>
@@ -323,6 +326,10 @@ function renderHome() {
     </div>`).join('') + (alerts.length > 12 ? `<p class="muted small">ほか ${alerts.length - 12}件</p>` : '') : '<div class="empty">詰まりはありません 👍</div>';
 
   renderTimeline(recs, gaps, ws);
+  // 翌営業日が期日：休日をはさむ時は、その間の日付の分も出す
+  const nextKey = nextWorkKey(key), soon = active.filter(t => t.due && t.due.slice(0, 10) > key && t.due.slice(0, 10) <= nextKey).sort(taskSort);
+  $('#nextDayHint').textContent = `${fmtDayFull(nextKey)}${dateKey(addDays(parseDateKey(key), 1)) < nextKey ? ' まで（間の休日を含む）' : ''}`;
+  $('#nextDayList').innerHTML = soon.length ? soon.map(t => taskCard(t)).join('') : '<div class="empty">翌営業日が期日のタスクはありません</div>';
   const next = active.filter(t => t.state === 'next' && !isToday(t)).sort(taskSort);
   $('#nextList').innerHTML = next.length ? next.slice(0, 10).map(t => taskCard(t)).join('') + (next.length > 10 ? `<p class="muted small">ほか ${next.length - 10}件</p>` : '') : '<div class="empty">Next はありません。Inbox を振り分けましょう</div>';
 }
@@ -516,6 +523,36 @@ function recordRow(r) {
 }
 
 /* ================= ダイアログ：タスク ================= */
+/* 開いた時から変えていれば、コピー・分割の前に保存してもらう（打ちかけの内容を黙って捨てない） */
+const taskFormSnap = () => [...$('#taskForm').elements].filter(i => i.matches('input, select, textarea')).map(i => i.type === 'checkbox' ? i.checked : i.value).join('\u0001');
+function taskFormDirty(what) {
+  if (!$('#taskDialog').open || taskFormSnap() === ui.taskSnap) return false;
+  toast(`変更がまだ保存されていません。保存してから${what}してください`); return true;
+}
+function copyTask(id) {
+  const t = getTask(id); if (!t || taskFormDirty('コピー')) return;
+  openTaskDialog(null, copyFields(t));
+  $('#taskDlgTitle').textContent = 'コピーして作成';
+  $('#taskDlgNote').textContent = `「${t.title}」をコピーしました。期限・繰り返し・今日やるは空にしてあります。直して「保存」すると、新しいタスクになります（元のタスクは変わりません）。`;
+  $('#taskDlgNote').hidden = false;
+  setTimeout(() => $('#taskForm').title.select(), 40);
+}
+const EST_SAME = 'そのまま（どれも同じ値）', EST_EVEN = '等分する（合計が変わらない）';
+async function splitTaskUi(id) {
+  const t = getTask(id); if (!t || t.done || taskFormDirty('分割')) return;
+  const r = await promptDialog({
+    title: 'タスクを分割', ok: '分割する',
+    text: `「${t.title}」を「${t.title}_1」「${t.title}_2」…と連番を付けて分けます。中身はどれも同じものが入るので、あとでタスクごとに書き直してください。\nこれまでの実績と「今日やる」は _1 に残ります。${t.repeat ? '\n⚠ 繰り返しのタスクなので、分けたタスクもそれぞれ繰り返します。' : ''}`,
+    fields: [{ name: 'n', label: '分割数', options: ['2', '3', '4', '5', '6', '7', '8', '9', '10'] }, ...(t.estimateMin ? [{ name: 'est', label: `見積（いま ${fmtMin(t.estimateMin)}）`, options: [EST_SAME, EST_EVEN] }] : [])]
+  });
+  if (!r) return;
+  const s = splitTask(id, +r.n, { even: r.est === EST_EVEN }); if (!s) return;
+  const relabel = () => { if (store.timer.running && store.timer.taskId === id) { store.timer.levels = levelsForTask(getTask(id)); saveTimer(); } };
+  relabel(); commit(); closeDlg('taskDialog');
+  toast(`${r.n}つに分けました（${s.before.title}_1 ～ _${r.n}）。中身は同じなので、タスクごとに書き直してください`, {
+    label: '元に戻す', fn: () => { s.ids.forEach(deleteTask); updateTask(id, s.before); relabel(); commit(); }
+  }, 12000);
+}
 function openTaskDialog(id = null, defaults = {}) {
   ui.editingTaskId = id;
   const t = id ? getTask(id) : normTask({ state: ['done', 'today'].includes(ui.taskState) ? 'inbox' : ui.taskState, ...defaults });
@@ -533,7 +570,9 @@ function openTaskDialog(id = null, defaults = {}) {
   f.today.checked = isToday(t);
   f.note.value = t.note;
   $('#taskDlgTitle').textContent = id ? 'タスクを編集' : 'タスクを追加';
-  $('#taskDeleteBtn').hidden = !id;
+  $('#taskDeleteBtn').hidden = $('#taskCopyBtn').hidden = !id;
+  $('#taskSplitBtn').hidden = !id || t.done;
+  $('#taskDlgNote').hidden = true;
   toggleTaskFields();
   if (id) {
     const recs = store.data.records.filter(r => r.taskId === id).sort((a, b) => b.startedAt - a.startedAt);
@@ -543,6 +582,7 @@ function openTaskDialog(id = null, defaults = {}) {
       `<div class="row-gap" style="margin-top:6px"><button type="button" class="btn ghost small" data-act="add-record-for" data-id="${id}">＋ 記録を手入力</button></div>`;
   } else $('#taskDlgRecords').innerHTML = '';
   openDlg('taskDialog');
+  ui.taskSnap = taskFormSnap();
   setTimeout(() => f.title.focus(), 30);
 }
 function toggleTaskFields() {
@@ -724,7 +764,7 @@ function promptDialog({ title, text = '', fields = [], ok = 'OK', alt = null }) 
   $('#promptTitle').textContent = title;
   $('#promptText').innerHTML = esc(text).replace(/\n/g, '<br>');
   $('#promptText').hidden = !text;
-  $('#promptFields').innerHTML = fields.map(f => `<label class="field">${esc(f.label || '')}<input name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value || '')}" placeholder="${esc(f.placeholder || '')}" autocomplete="off"></label>`).join('');
+  $('#promptFields').innerHTML = fields.map(f => `<label class="field">${esc(f.label || '')}${f.options ? `<select name="${f.name}">${f.options.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : `<input name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value || '')}" placeholder="${esc(f.placeholder || '')}" autocomplete="off">`}</label>`).join('');
   $('#promptOk').textContent = ok;
   $('#promptAlt').hidden = !alt;
   if (alt) { $('#promptAlt').textContent = alt.label; $('#promptAlt').onclick = () => { closeDlg('promptDialog'); alt.fn(); }; }
@@ -1056,6 +1096,7 @@ function bindEvents() {
       case 'done': toggleDone(id); break;
       case 'today': { const t = getTask(id); updateTask(id, { today: !isToday(t) }); commit(); break; }
       case 'edit-task': closeDlg('projectDialog'); openTaskDialog(id); break;
+      case 'copy-task': copyTask(id); break;
       case 'edit-project': openProjectDialog(id); break;
       case 'edit-record': if (id && id !== '__running') openRecordDialog(id); break;
       case 'assign-record': assignRecord(id); break;
@@ -1103,6 +1144,8 @@ function bindEvents() {
   });
   $('[data-est]').addEventListener('click', e => { const b = e.target.closest('button'); if (b) $('#taskForm').estimate.value = estText(+b.dataset.v); });
   $('#taskForm').addEventListener('submit', e => { if (!saveTaskDialog()) e.preventDefault(); });
+  $('#taskCopyBtn').onclick = () => copyTask(ui.editingTaskId);
+  $('#taskSplitBtn').onclick = () => splitTaskUi(ui.editingTaskId);
   $('#taskDeleteBtn').onclick = () => {
     const t = getTask(ui.editingTaskId); if (!t) return;
     if (!confirm(`「${t.title}」を削除しますか？（記録の時間は残ります）`)) return;
@@ -1175,7 +1218,7 @@ function bindEvents() {
 
   // プロンプト
   $('#promptForm').addEventListener('submit', () => {
-    const data = {}; $$('#promptFields input').forEach(i => { data[i.name] = i.value; });
+    const data = {}; $$('#promptFields [name]').forEach(i => { data[i.name] = i.value; });
     const r = promptResolve; promptResolve = null; r?.(data);
   });
   $('#promptDialog').addEventListener('close', () => { if (promptResolve) { const r = promptResolve; promptResolve = null; r(null); } });

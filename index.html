@@ -84,6 +84,10 @@
         <div id="gapList" class="gap-list"></div>
       </section>
       <section class="panel span-2">
+        <div class="panel-head"><h2>翌営業日が期日</h2><span class="muted small" id="nextDayHint"></span></div>
+        <div id="nextDayList" class="task-list"></div>
+      </section>
+      <section class="panel span-2">
         <div class="panel-head"><h2>次にできること（Next）</h2><button class="btn ghost small" data-goto="tasks" data-state="next">すべて</button></div>
         <div id="nextList" class="task-list"></div>
       </section>
@@ -348,6 +352,7 @@
   <form method="dialog" id="taskForm">
     <header><h3 id="taskDlgTitle">タスク</h3><button type="button" class="btn ghost icon" data-close>×</button></header>
     <div class="dlg-body">
+      <p class="muted small" id="taskDlgNote" hidden></p>
       <label class="field">タスク名 <input name="title" required autocomplete="off"></label>
       <div class="grid-2">
         <label class="field">状態
@@ -383,6 +388,8 @@
     </div>
     <footer>
       <button type="button" class="btn danger ghost" id="taskDeleteBtn">削除</button>
+      <button type="button" class="btn ghost" id="taskCopyBtn" title="このタスクをコピーして、新しいタスクを作る">コピー</button>
+      <button type="button" class="btn ghost" id="taskSplitBtn" title="このタスクを、連番を付けていくつかに分ける">分割</button>
       <span class="spacer"></span>
       <button type="button" class="btn ghost" data-close>キャンセル</button>
       <button class="btn primary" value="save">保存</button>

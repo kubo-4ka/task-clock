@@ -125,6 +125,12 @@ function holidayName(key) {
   return (store.settings.offWeekdays || []).includes(wd) ? WEEKDAYS[wd] + '曜' : '';
 }
 function isWorkday(key) { return !holidayName(key); }
+/* 次の勤務日（休日を飛ばす） */
+function nextWorkKey(key = todayKey()) {
+  let k = key;
+  for (let i = 0; i < 60; i++) { k = dateKey(addDays(parseDateKey(k), 1)); if (isWorkday(k)) break; }
+  return k;
+}
 function baseSecOf(key) { return isWorkday(key) ? num(store.settings.baseMinutes, 480) * 60 : 0; }
 
 /* ---------- 繰り返し ---------- */
@@ -351,6 +357,19 @@ function updateTask(id, fields) {
   touch(t);
   if (rename) { rebuildIndex(); syncRecordsOfTask(id); }
   return t;
+}
+/* コピーして作成：分類や見積などを引き継ぎ、日付・繰り返し・今日やる・完了は引き継がない */
+function copyFields(t) {
+  return { title: t.title, state: ['waiting', 'later'].includes(t.state) ? 'next' : t.state, projectId: t.projectId, category: t.category, tags: [...t.tags], estimateMin: t.estimateMin, note: t.note };
+}
+/* 分割：元のタスクを「名前_1」にし（実績・計測はそのまま）、同じ中身の「名前_2」～を作る。even なら見積を等分 */
+function splitTask(id, n, { even = false } = {}) {
+  const t = getTask(id); if (!t || t.done || !(n >= 2)) return null;
+  const { id: _, createdAt, updatedAt, updatedBy, done, doneAt, today, todayDate, spawnedId, ...rest } = t;
+  const est = even ? evenParts(t.estimateMin, n) : Array(n).fill(t.estimateMin);
+  const ids = est.slice(1).map((m, i) => addTask({ ...rest, title: `${rest.title}_${i + 2}`, estimateMin: m }).id);
+  updateTask(id, { title: `${rest.title}_1`, estimateMin: est[0] });
+  return { ids, before: { title: rest.title, estimateMin: rest.estimateMin } };
 }
 /* 繰り返しタスクを完了したら次回分を作る。
  * 2台のPCで同じ回を完了しても二重にならないよう、IDは「元のタスク＋次回の日時」から決める */
