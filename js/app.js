@@ -1221,7 +1221,7 @@ function bindEvents() {
     const data = {}; $$('#promptFields [name]').forEach(i => { data[i.name] = i.value; });
     const r = promptResolve; promptResolve = null; r?.(data);
   });
-  $('#promptDialog').addEventListener('close', () => { if (promptResolve) { const r = promptResolve; promptResolve = null; r(null); } });
+  $('#promptDialog').addEventListener('close', () => { if (promptResolve && !$('#promptDialog').open) { const r = promptResolve; promptResolve = null; r(null); } });
 
   // 閉じるボタン共通
   document.addEventListener('click', e => { if (e.target.closest('[data-close]')) e.target.closest('dialog').close(); });
