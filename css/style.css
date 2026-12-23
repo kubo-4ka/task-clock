@@ -498,14 +498,11 @@ body.compact .stat-row { gap: 8px; margin-bottom: 8px; }
   main { padding: 10px 12px 80px; }
   .app-header { padding-left: 12px; padding-right: 12px; }
   .hdr { gap: 6px 8px; }
-  .brand-actions { order: 3; }
-  #syncBadge, #endDayBtn { display: none; }
   /* 計測していない時は「すぐ開始」をタイトル行に収める */
-  .timer-bar.idle { order: 2; flex: 0 0 auto; margin-left: auto; display: block; background: none; border: 0; padding: 0; }
+  .timer-bar.idle { order: 5; flex: 0 0 auto; margin-left: auto; display: block; background: none; border: 0; padding: 0; }
   .timer-bar.idle > :not(.timer-actions):not(.popover) { display: none; }
   .timer-bar.idle .timer-actions .btn { min-height: 30px; padding: 2px 12px; }
-  .timer-bar:not(.idle) { order: 4; flex-basis: 100%; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dot path act" "dot el act"; padding: 4px 4px 4px 10px; }
-  .timer-bar:not(.idle) ~ .brand-actions { margin-left: auto; }
+  .timer-bar:not(.idle) { order: 9; flex-basis: 100%; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dot path act" "dot el act"; padding: 4px 4px 4px 10px; }
   .timer-bar:not(.idle) .timer-sub { display: none; }
   .timer-bar:not(.idle) .timer-elapsed { font-size: 13px; color: var(--muted); }
   .timer-actions .lbl { display: none; }
@@ -524,9 +521,6 @@ body.compact .stat-row { gap: 8px; margin-bottom: 8px; }
   .toast { left: 10px; right: 10px; transform: none; width: auto; min-width: 0; max-width: none; bottom: 14px; }
   @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
   body.nav-bottom .toast { bottom: calc(66px + env(safe-area-inset-bottom)); }
-}
-@media (max-width: 380px) {
-  .brand-name { display: none; }
 }
 
 /* ---------- 設定：折り畳み ---------- */
@@ -647,3 +641,18 @@ body.compact .sticky-bar { top: -8px; }
 .rep-day input[type="time"] { font-size: 13px; padding: 2px 4px; min-height: 0; width: 84px; }
 .rep-day input.diff { border-color: var(--accent); font-weight: 700; }
 .rep-once { padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }
+
+/* ---------- 幅が狭い時のヘッダー ----------
+ * アプリ名とアイコンはタブやウインドウの枠にも出ているので隠し、空いた所に状態の表示と「終業」を出す（ホームへはタブで戻れる） */
+@media (max-width: 900px) { #brandHome { display: none; } .timer-bar.idle { flex-basis: 240px; } .brand-actions { margin-left: auto; } }
+@media (max-width: 640px) {
+  .brand, .brand-actions { display: contents; }
+  .hdr > *, .brand > *, .brand-actions > * { flex: none; }
+  #navBack { order: 1; } .header-clock { order: 2; } .brand-actions > .chip, #installBtn { order: 3; }
+  #endDayBtn { order: 6; }
+  .hdr:has(> .timer-bar.idle) { flex-wrap: nowrap; }
+  .hdr:has(> .timer-bar:not(.idle)) #endDayBtn { margin-left: auto; }
+  #syncBadge:not([hidden]) ~ #installBtn { display: none; }
+}
+@media (max-width: 480px) { #navBack .nav-lbl { display: none; } }
+@media (max-width: 480px) { .hdr:has(#syncBadge:not([hidden])) .header-clock, .hdr:has(#installBtn:not([hidden])) .header-clock { display: none; } }
