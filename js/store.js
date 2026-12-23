@@ -1,7 +1,7 @@
 'use strict';
 /* データ層：保存・正規化・マージ・集計の元になる問い合わせ */
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 const DATA_KEY = 'taskClock.data.v1';
 const SETTINGS_KEY = 'taskClock.settings.v1';
 const TIMER_KEY = 'taskClock.timer.v1';
@@ -135,10 +135,40 @@ function baseSecOf(key) { return isWorkday(key) ? num(store.settings.baseMinutes
 
 /* ---------- 繰り返し ---------- */
 const REPEAT_LABELS = { '': 'なし', daily: '毎日', weekday: '勤務日ごと', weekly: '毎週', monthly: '毎月' };
-function nextOccurrence(due, repeat) {
-  const base = parseLocalDateTime(due);
+/* 毎週の曜日は「1@09:00,3@10:00,skip」の形で持つ（0=日。時刻は省略可。skip は休日に当たる回を飛ばす）。空なら期日と同じ曜日だけ。
+ * usualTime は、時刻を今回だけ変えた時の「いつもの時刻」（曜日を選んだ繰り返しでは、曜日ごとの時刻がいつもの時刻になる） */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+function parseRepeatDays(s) {
+  const days = new Map();
+  for (const m of String(s || '').matchAll(/(?:^|,)([0-6])(?:@((?:[01]\d|2[0-3]):[0-5]\d))?(?=,|$)/g)) days.set(+m[1], m[2] || '');
+  return { days, skip: days.size > 0 && /,skip$/.test(s) };
+}
+const formatRepeatDays = ({ days, skip }) => days.size ? [...WEEK_ORDER.filter(w => days.has(w)).map(w => w + (days.get(w) ? '@' + days.get(w) : '')), ...(skip ? ['skip'] : [])].join(',') : '';
+const repeatDaysOf = t => parseRepeatDays(t.repeat === 'weekly' ? t.repeatDays : '');
+/* 表示用。times なら時刻と休日の扱いまで書く */
+function repeatText(t, times = false) {
+  const { days, skip } = repeatDaysOf(t), label = REPEAT_LABELS[t.repeat] || '';
+  if (!days.size) return label;
+  return `${label} ${WEEK_ORDER.filter(w => days.has(w)).map(w => WEEKDAYS[w] + (times ? days.get(w) : '')).join('・')}${times && skip ? '（休日を除く）' : ''}`;
+}
+/* 今回だけ時刻を変えてある時の、いつもの時刻（変えていなければ ''） */
+function onceUsual(t) {
+  if (!t.repeat || !t.due || t.due.length <= 10) return '';
+  const { days } = repeatDaysOf(t), usual = days.size ? days.get(new Date(parseDateKey(t.due.slice(0, 10))).getDay()) || '' : t.usualTime;
+  return usual === t.due.slice(11, 16) ? '' : usual || '';
+}
+function nextOccurrence(t, due = t.due) {
+  const base = parseLocalDateTime(due), repeat = t.repeat;
   if (Number.isNaN(base)) return '';
-  const time = due.length > 10 ? due.slice(10) : '';
+  const time = due.length > 10 ? due.slice(10) : '', { days, skip } = repeatDaysOf(t);
+  if (days.size) {
+    // 休みの曜日をわざわざ選んである時は飛ばさない（飛ばすのは祝日・登録した休日だけ）
+    const off = (k, wd) => { const h = holidayName(k); return h && h !== WEEKDAYS[wd] + '曜'; };
+    for (const sk of skip ? [true, false] : [false]) for (let i = 1; i <= 60; i++) {
+      const d = addDays(parseDateKey(due.slice(0, 10)), i), wd = new Date(d).getDay(), k = dateKey(d);
+      if (days.has(wd) && !(sk && off(k, wd))) return k + (days.get(wd) ? 'T' + days.get(wd) : time);
+    }
+  }
   let d = new Date(base);
   const step = () => {
     if (repeat === 'monthly') { const day = new Date(base).getDate(); d = new Date(d.getFullYear(), d.getMonth() + 1, 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
@@ -146,7 +176,13 @@ function nextOccurrence(due, repeat) {
   };
   step();
   if (repeat === 'weekday') for (let i = 0; i < 30 && !isWorkday(dateKey(d.getTime())); i++) step();
-  return dateKey(d.getTime()) + time;
+  return dateKey(d.getTime()) + (time && t.usualTime ? 'T' + t.usualTime : time);
+}
+/* 「月水金」→ 毎週の曜日。初回は今日以降で最初の曜日 */
+function repeatFromWord(s) {
+  if (!/^[月火水木金土日]+$/.test(s)) return null;
+  const days = new Map([...s].map(c => [WEEKDAYS.indexOf(c), ''])), r = { repeat: 'weekly', repeatDays: formatRepeatDays({ days, skip: days.size > 1 }) };
+  return { ...r, first: nextOccurrence({ ...r, due: dateKey(addDays(parseDateKey(todayKey()), -1)) }) };
 }
 
 const store = {
@@ -202,6 +238,8 @@ function normTask(t) {
     review: String(t.review || ''),
     estimateMin: Math.max(0, Math.round(num(t.estimateMin))),
     repeat: REPEAT_LABELS[t.repeat] && t.repeat ? t.repeat : '',
+    repeatDays: t.repeat === 'weekly' ? formatRepeatDays(parseRepeatDays(t.repeatDays)) : '',
+    usualTime: t.repeat && /^\d{2}:\d{2}$/.test(t.usualTime) ? t.usualTime : '',
     note: String(t.note || ''),
     today: !!t.today,
     todayDate: String(t.todayDate || ''),
@@ -377,12 +415,12 @@ const seriesRoot = id => String(id).split('-')[0];
 const nextOccId = (t, due) => (seriesRoot(t.id) + '-' + due.replace(/\D/g, '')).slice(0, 64);
 function spawnNextOccurrence(t) {
   if (!t.repeat || !t.due) return '';
-  const due = nextOccurrence(t.due, t.repeat);
+  const due = nextOccurrence(t);
   if (!due) return '';
   const nid = nextOccId(t, due);
   if (getTask(nid)) return ''; // 既にある（完了を押し直した・もう1台で作った）
   const { id, createdAt, updatedAt, updatedBy, done, doneAt, today, todayDate, spawnedId, ...rest } = t;
-  return addTask({ ...rest, due, id: nid }).id;
+  return addTask({ ...rest, due, usualTime: '', id: nid }).id;
 }
 function dropUntouchedSpawn(t) {
   const s = t.spawnedId && getTask(t.spawnedId);
@@ -418,8 +456,8 @@ function rollRecurring() {
   for (const t of store.data.tasks) {
     if (t.done || !t.repeat || !t.due || t.state !== 'calendar') continue;
     let due = t.due, guard = 0;
-    while (parseDateKey(due.slice(0, 10)) < today0 && guard++ < 400) due = nextOccurrence(due, t.repeat);
-    if (due !== t.due) { t.due = due; touch(t); n++; }
+    while (parseDateKey(due.slice(0, 10)) < today0 && guard++ < 400) due = nextOccurrence(t, due);
+    if (due !== t.due) { t.due = due; t.usualTime = ''; touch(t); n++; }
   }
   return n + mergeRecurringTwins();
 }

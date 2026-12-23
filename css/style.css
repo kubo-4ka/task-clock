@@ -637,3 +637,13 @@ body.compact .sticky-bar { top: -8px; }
 .busy-row { display: flex; align-items: center; gap: 16px; }
 .busy-row p { margin: 4px 0 0; min-height: 1.4em; }
 #busyLong { margin-top: 12px; } #busyLong p { margin: 0 0 8px; }
+
+/* 繰り返しの曜日と時刻 */
+.rep-more { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.rep-more > * + *:not([hidden]) { margin-top: 6px; } .rep-more p { margin-bottom: 0; }
+.rep-days { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.rep-day { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.rep-day.on { background: var(--panel-2); border-color: var(--accent); }
+.rep-day input[type="time"] { font-size: 13px; padding: 2px 4px; min-height: 0; width: 84px; }
+.rep-day input.diff { border-color: var(--accent); font-weight: 700; }
+.rep-once { padding: 6px 8px; border-radius: 8px; background: var(--panel-2); }

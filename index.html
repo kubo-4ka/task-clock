@@ -330,7 +330,7 @@
       <details class="panel set-panel" data-key="入力のコツ">
         <summary><h2>入力のコツ</h2></summary>
         <ul class="tips">
-          <li>入力欄は <code>@Project</code> <code>#タグ</code> <code>~30m</code>（見積）<code>^10/9</code>（期限）<code>!today</code> <code>!next</code> <code>!wait</code> <code>!cal</code> <code>!later</code> <code>*毎週</code>（繰り返し）を解釈します。</li>
+          <li>入力欄は <code>@Project</code> <code>#タグ</code> <code>~30m</code>（見積）<code>^10/9</code>（期限）<code>!today</code> <code>!next</code> <code>!wait</code> <code>!cal</code> <code>!later</code> <code>*毎週</code> <code>*月水金</code>（繰り返し）を解釈します。</li>
           <li>タスクの ▶ で計測すると「Project › 分類 › タスク名」とタグが自動で記録に入ります。別タスクの ▶ で切り替わります。</li>
           <li>迷ったら「▶ すぐ開始」。後で記録画面やホームから割り当てられます。</li>
           <li>ホームのタイムラインで空いている時間（未記録）をクリックすると、その時間をタスクに割り当てられます。</li>
@@ -371,8 +371,13 @@
           <span class="row-gap"><input type="date" name="dueDate"><input type="time" name="dueTime"></span>
         </label>
         <label class="field">繰り返し（期限から）
-          <select name="repeat"><option value="">なし</option><option value="daily">毎日</option><option value="weekday">勤務日ごと（休日を除く）</option><option value="weekly">毎週</option><option value="monthly">毎月</option></select>
+          <select name="repeat"><option value="">なし</option><option value="daily">毎日</option><option value="weekday">勤務日ごと（休日を除く）</option><option value="weekly">毎週（曜日を選ぶ）</option><option value="monthly">毎月</option></select>
         </label>
+        <div id="repeatMore" class="rep-more" hidden>
+          <div id="repeatBox"><div class="rep-days" id="repDays" role="group" aria-label="繰り返す曜日"></div><label class="check" title="祝日や登録した休日に当たる回は作らず、次に選んである曜日へ送ります"><input type="checkbox" name="repSkip"> 休日に当たる回は飛ばす</label></div>
+          <label class="check rep-once" id="repOnceRow" hidden><input type="checkbox" name="repOnce"> <span>時刻の変更は<b>今回だけ</b>（次回からはいつもの <b id="repUsual"></b> に戻す）</span></label>
+          <p class="muted small" id="repeatHint"></p>
+        </div>
         <label class="field">見積
           <span class="row-gap"><input name="estimate" placeholder="30m / 1.5h" class="w-s">
             <span class="chips-inline" data-est>
@@ -383,7 +388,6 @@
         <label class="check"><input type="checkbox" name="today"> 今日やる</label>
       </div>
       <div class="row-gap wrap" id="doneRow" hidden><label class="check" title="印を付けて「保存」すると完了になります。外して保存すると未完了に戻ります"><input type="checkbox" name="done"> 完了</label><label class="field" id="doneDateField" title="後から完了にした時は、実際に終わった日に直してください" hidden>完了日 <input type="date" name="doneDate"></label></div>
-      <p class="muted small" id="repeatHint"></p>
       <label class="field">メモ <textarea name="note" rows="3"></textarea></label>
       <div id="taskDlgRecords" class="dlg-records"></div>
     </div>
