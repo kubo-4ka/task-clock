@@ -644,7 +644,8 @@ body.compact .sticky-bar { top: -8px; }
 
 /* ---------- 幅が狭い時のヘッダー ----------
  * アプリ名とアイコンはタブやウインドウの枠にも出ているので隠し、空いた所に状態の表示と「終業」を出す（ホームへはタブで戻れる） */
-@media (max-width: 900px) { #brandHome { display: none; } .timer-bar.idle { flex-basis: 240px; } .brand-actions { margin-left: auto; } }
+@media (max-width: 900px) { #brandHome { display: none; } }
+@media (min-width: 641px) and (max-width: 900px) { .timer-bar.idle { flex-basis: 240px; } .brand-actions { margin-left: auto; } }
 @media (max-width: 640px) {
   .brand, .brand-actions { display: contents; }
   .hdr > *, .brand > *, .brand-actions > * { flex: none; }

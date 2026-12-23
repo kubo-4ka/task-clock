@@ -1,7 +1,7 @@
 'use strict';
 /* データ層：保存・正規化・マージ・集計の元になる問い合わせ */
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const DATA_KEY = 'taskClock.data.v1';
 const SETTINGS_KEY = 'taskClock.settings.v1';
 const TIMER_KEY = 'taskClock.timer.v1';
