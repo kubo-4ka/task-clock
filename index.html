@@ -546,6 +546,12 @@
 <datalist id="categoryNames"></datalist>
 <datalist id="tagNames"></datalist>
 
+<!-- 処理中の表示 -->
+<dialog id="busyDialog" class="busy" aria-labelledby="busyText" tabindex="-1">
+  <div class="busy-row"><span class="spinner big" aria-hidden="true"></span><div role="status"><b id="busyText"></b><p class="muted small" id="busySub"></p></div></div>
+  <div id="busyLong" hidden><p class="small">時間がかかっています。処理は続いているので、もう一度押す必要はありません。</p><button type="button" class="btn small" id="busyHide">閉じて裏で続ける</button></div>
+</dialog>
+
 <div id="toast" class="toast" hidden></div>
 
 <script src="js/util.js"></script>

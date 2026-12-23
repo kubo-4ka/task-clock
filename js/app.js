@@ -30,7 +30,7 @@ function toast(msg, action = null, ms = 4000) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}<button class="toast-x" aria-label="閉じる">×</button>`;
   // 開いているダイアログの裏に隠れないよう、一番手前のダイアログの中へ移す
-  ([...$$('dialog[open]')].pop() || document.body).appendChild(el);
+  ([...$$('dialog[open]:not(#busyDialog)')].pop() || document.body).appendChild(el);
   el.hidden = false;
   if (action) el.querySelector('button').onclick = () => { el.hidden = true; action.fn(); };
   el.querySelector('.toast-x').onclick = () => { el.hidden = true; };
@@ -51,6 +51,27 @@ function applyNav() {
   const bottom = pos === 'bottom' || (pos !== 'top' && matchMedia('(max-width: 760px)').matches);
   document.body.classList.toggle('nav-bottom', bottom);
   document.documentElement.style.setProperty('--nav-h', (bottom ? $('#tabs').offsetHeight : 0) + 'px');
+}
+/* ---------- 処理中の表示 ----------
+ * 押した後に待ち時間が出る処理を包む。終わるまで画面を覆い、二重に押せないようにする。
+ * delay を渡すと、それより長くかかった時だけ出す。長引いた時は、閉じて裏で続けることもできる */
+const busyUi = { n: 0, at: 0, timer: null };
+async function withBusy(text, fn, { delay = 0 } = {}) {
+  const d = $('#busyDialog'), wait = ms => new Promise(r => setTimeout(r, ms)), prev = $('#busyText').textContent;
+  const tick = () => {
+    const sec = Math.floor((Date.now() - busyUi.at) / 1000);
+    $('#busySub').textContent = sec >= 3 ? `${sec}秒` : '';
+    $('#busyLong').hidden = sec < 10;
+  };
+  const show = () => { if (d.open) return; busyUi.at = Date.now(); tick(); clearInterval(busyUi.timer); busyUi.timer = setInterval(tick, 250); d.showModal(); };
+  busyUi.n++; $('#busyText').textContent = text;
+  const later = delay ? setTimeout(show, delay) : show();
+  try { await wait(30); return await fn(); } // 先に画面へ出してから始める
+  finally {
+    clearTimeout(later);
+    const rest = 500 - (Date.now() - busyUi.at); if (d.open && busyUi.n === 1 && rest > 0) await wait(rest); // 一瞬だけ光って消えないように
+    if (--busyUi.n) $('#busyText').textContent = prev; else { clearInterval(busyUi.timer); if (d.open) d.close(); }
+  }
 }
 function openDlg(id) { const d = $('#' + id); if (!d.open) d.showModal(); }
 function closeDlg(id) { const d = $('#' + id); if (d.open) d.close(); }
@@ -1001,14 +1022,17 @@ function bindSettings() {
     store.settings.osNotifyAlways = always;
   };
   const msg = (t, type = '') => { const el = $('#syncMessage'); el.textContent = t; el.className = 'sync-message ' + type; };
-  $('#exportBtn').onclick = async () => { try { msg(await exportNow(), 'success'); renderAll(); } catch (e) { msg('エクスポート失敗: ' + e.message, 'error'); } };
+  $('#exportBtn').onclick = async () => { try { msg(await withBusy('エクスポートしています…', () => exportNow()), 'success'); renderAll(); } catch (e) { msg('エクスポート失敗: ' + e.message, 'error'); } };
   $('#chooseDirBtn').onclick = async () => { try { msg(`共有フォルダ「${await chooseSyncDir()}」を設定しました。フルパスを上の欄にメモしておくと確認しやすくなります`, 'success'); renderSettings(); } catch (e) { if (e.name !== 'AbortError') msg(e.message, 'error'); } };
-  $('#mergeLatestBtn').onclick = async () => { try { msg(await mergeLatestFromDir(), 'success'); } catch (e) { msg(e.message, 'error'); } };
+  $('#busyHide').onclick = () => $('#busyDialog').close(); $('#busyDialog').addEventListener('cancel', e => e.preventDefault());
+  $('#mergeLatestBtn').onclick = async () => { try { msg(await withBusy('最新のファイルを読み込んでいます…', mergeLatestFromDir), 'success'); } catch (e) { msg(e.message, 'error'); } };
   $('#importFile').onchange = async e => {
     const out = [];
-    for (const file of e.target.files) {
-      try { out.push(mergeText(await readFileText(file), file.name)); } catch (err) { out.push(`${file.name}: 失敗 ${err.message}`); }
-    }
+    await withBusy('ファイルを取り込んでいます…', async () => {
+      for (const file of e.target.files) {
+        try { out.push(mergeText(await readFileText(file), file.name)); } catch (err) { out.push(`${file.name}: 失敗 ${err.message}`); }
+      }
+    });
     e.target.value = '';
     msg(out.join('\n'), out.some(x => x.includes('失敗')) ? 'error' : 'success');
   };
@@ -1046,7 +1070,7 @@ async function startOfDay() {
   s.lastStartPromptDate = todayKey(); saveSettings();
   if (!syncDir) return;
   const r = await promptDialog({ title: '作業開始', text: `共有フォルダ「${syncDir.name}」の最新データをマージしてから始めますか？\n（他のPCで作業した内容を取り込みます）`, ok: 'マージする' });
-  if (r) { try { toast(await mergeLatestFromDir()); } catch (e) { toast('マージ失敗: ' + e.message); } }
+  if (r) { try { toast(await withBusy('最新のファイルを読み込んでいます…', mergeLatestFromDir)); } catch (e) { toast('マージ失敗: ' + e.message); } }
 }
 async function endOfDay() {
   const ws = workSession();
@@ -1065,7 +1089,7 @@ async function endOfDay() {
   store.settings.closedDay = todayKey(); saveSettings();
   // チーム版と同じく、1回の終業で「お疲れさまでした」まで出す（エクスポートの結果も添える）
   if (store.dirty) {
-    try { toast(`お疲れさまでした。${await exportNow()}`, null, 6000); }
+    try { const m = await withBusy('終業の処理をしています…', () => exportNow()); toast(`お疲れさまでした。${m}`, null, 6000); }
     catch (e) { toast(`お疲れさまでした。ただしエクスポートに失敗しました（${e.message}）。設定の「バックアップ・端末間の引き継ぎ」から書き出してください`, null, 10000); }
   } else toast('お疲れさまでした。エクスポートも済んでいます');
   renderAll();

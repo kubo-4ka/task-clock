@@ -626,3 +626,14 @@ body.compact .sticky-bar { top: -8px; }
 .rec-sum-dur { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 @media (max-width: 760px) { .rec-sum { margin-left: 8px; } }
 .scroll-wrap > .tl-scroll { flex: 1; min-width: 0; }
+
+/* 処理中の表示 */
+.spinner { display: inline-block; width: 12px; height: 12px; flex: none; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.spinner.big { width: 34px; height: 34px; border-width: 4px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.busy { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 20px 24px; width: min(420px, calc(100vw - 32px)); box-shadow: var(--shadow); outline: none; cursor: progress; }
+.busy::backdrop { background: rgba(0, 0, 0, .5); }
+.busy-row { display: flex; align-items: center; gap: 16px; }
+.busy-row p { margin: 4px 0 0; min-height: 1.4em; }
+#busyLong { margin-top: 12px; } #busyLong p { margin: 0 0 8px; }
