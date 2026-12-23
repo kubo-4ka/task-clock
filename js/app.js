@@ -126,7 +126,7 @@ function interrupt() {
   commit();
   toast('割り込みを計測中。「終了して戻る」で元の作業を再開します', { label: '内容を割当', fn: () => timerMenuAct('assign') });
 }
-async function doStop({ complete = false } = {}) {
+async function doStop({ complete = false, at = 0 } = {}) {
   if (!store.timer.running) return;
   const tm = { ...store.timer };
   let endAt = now();
@@ -143,7 +143,7 @@ async function doStop({ complete = false } = {}) {
   }
   const res = stopTimer({ endAt });
   let spawned = '';
-  if (complete && tm.taskId) spawned = updateTask(tm.taskId, { done: true })?.spawnedId || '';
+  if (complete && tm.taskId) spawned = updateTask(tm.taskId, { done: true, doneAt: at || now() })?.spawnedId || '';
   ui.lastStopped = { taskId: tm.taskId, levels: tm.levels, tags: tm.tags };
   if (res?.resume) {
     startTimer(res.resume);
@@ -267,9 +267,14 @@ function taskSort(a, b) {
 /* 完了⇔未完了。Today の印は残すので、元に戻すと Today にも戻る */
 function toggleDone(id) {
   const t = getTask(id); if (!t) return;
-  if (!t.done && store.timer.running && store.timer.taskId === id) { doStop({ complete: true }); return; }
   if (t.done) { updateTask(id, { done: false }); commit(); return; }
-  const spawned = updateTask(id, { done: true })?.spawnedId || '';
+  finishTask(id);
+}
+/* 完了にする。計測中のタスクなら、計測を止めて記録してから。at を渡すとその日時を完了日にする */
+async function finishTask(id, at = 0) {
+  const t = getTask(id); if (!t) return;
+  if (store.timer.running && store.timer.taskId === id) { await doStop({ complete: true, at }); return; }
+  const spawned = updateTask(id, { done: true, doneAt: at || now() })?.spawnedId || '';
   commit();
   toast(`完了: ${t.title}${spawned ? `（次回 ${fmtDue(getTask(spawned)?.due)} を作成）` : ''}`, {
     label: '元に戻す',
@@ -568,6 +573,8 @@ function openTaskDialog(id = null, defaults = {}) {
   f.estimate.value = estText(t.estimateMin);
   f.review.value = t.review;
   f.today.checked = isToday(t);
+  $('#doneRow').hidden = !id; f.done.checked = t.done;
+  f.doneDate.max = todayKey(); f.doneDate.value = t.done && t.doneAt ? bizDayKey(t.doneAt) : '';
   f.note.value = t.note;
   $('#taskDlgTitle').textContent = id ? 'タスクを編集' : 'タスクを追加';
   $('#taskDeleteBtn').hidden = $('#taskCopyBtn').hidden = !id;
@@ -588,6 +595,7 @@ function openTaskDialog(id = null, defaults = {}) {
 function toggleTaskFields() {
   const f = $('#taskForm');
   $('[data-review]').hidden = f.state.value !== 'waiting';
+  $('#doneDateField').hidden = !f.done.checked;
   const rep = f.repeat.value;
   $('#repeatHint').textContent = !rep ? '' : !f.dueDate.value ? '繰り返しには期限（開始日）が必要です。'
     : `完了すると次回（${fmtDue(nextOccurrence(f.dueDate.value + (f.dueTime.value ? 'T' + f.dueTime.value : ''), rep))}）を自動作成します。${f.state.value === 'calendar' ? 'Calendarの場合、完了しなくても日付が過ぎれば次回へ送ります。' : ''}`;
@@ -596,6 +604,10 @@ function saveTaskDialog() {
   const f = $('#taskForm');
   const title = f.title.value.trim();
   if (!title) return false;
+  // 完了：印を付けたら保存の後に完了にする（次回の作成などは ✓ と同じ）。外したら未完了に戻す。完了日は実際に終わった日に直せる
+  const cur = ui.editingTaskId ? getTask(ui.editingTaskId) : null, done = !!cur && f.done.checked, finish = done && !cur.done, dd = f.doneDate.value;
+  if (done && dd > todayKey()) { toast('完了日に先の日付は入れられません'); f.doneDate.focus(); return false; }
+  const doneAt = dd && dd !== todayKey() ? Math.min(now(), parseDateKey(dd) + 12 * 3600000) : now();
   const date = f.dueDate.value || (f.repeat.value ? todayKey() : ''); // 繰り返しだけ選んで日付が空なら今日から
   const due = date ? date + (f.dueTime.value ? 'T' + f.dueTime.value : '') : '';
   const fields = {
@@ -603,10 +615,14 @@ function saveTaskDialog() {
     category: f.category.value.trim(), tags: parseTagText(f.tags.value), due, repeat: due ? f.repeat.value : '', review: f.review.value,
     estimateMin: parseEstimate(f.estimate.value), note: f.note.value, today: f.today.checked
   };
+  if (cur?.done && !done) fields.done = false;
+  else if (cur?.done && dd && dd !== bizDayKey(cur.doneAt)) fields.doneAt = doneAt;
   if (ui.editingTaskId) updateTask(ui.editingTaskId, fields);
   else addTask({ ...fields, todayDate: fields.today ? todayKey() : '' });
   if (store.timer.running && store.timer.taskId === ui.editingTaskId) { store.timer.levels = levelsForTask(getTask(ui.editingTaskId)); saveTimer(); }
   commit();
+  if (finish) finishTask(cur.id, doneAt).then(() => { if (!getTask(cur.id)?.done) toast('ほかの変更は保存しました（完了にはしていません）'); });
+  else if (fields.done === false) toast('保存し、未完了に戻しました');
   return true;
 }
 
@@ -1138,6 +1154,7 @@ function bindEvents() {
   $('#taskProjectFilter').onchange = renderTasks;
   $('#taskSearch').oninput = renderTasks;
   ['state', 'repeat', 'dueDate', 'dueTime'].forEach(n => $('#taskForm')[n].addEventListener('change', toggleTaskFields));
+  $('#taskForm').done.addEventListener('change', () => { const f = $('#taskForm'); if (f.done.checked && !f.doneDate.value) f.doneDate.value = todayKey(); toggleTaskFields(); });
   $('#taskForm').repeat.addEventListener('change', () => { // 繰り返しは日付が無いと保存できないので、空なら今日を入れる
     const f = $('#taskForm');
     if (f.repeat.value && !f.dueDate.value) { f.dueDate.value = todayKey(); toggleTaskFields(); toast('繰り返しには日付が要るので、今日を入れました'); }

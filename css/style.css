@@ -101,6 +101,7 @@ textarea { width: 100%; resize: vertical; }
 .danger-text { color: var(--danger); }
 .check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .check input { min-height: 0; }
+#doneRow { min-height: 38px; } #doneDateField { flex-direction: row; align-items: center; gap: 8px; margin: 0 0 0 8px; white-space: nowrap; } #doneDateField input { width: auto; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px; color: var(--muted); }
 .field > input, .field > select, .field > textarea { color: var(--text); font-size: 14px; }
 .row-gap { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

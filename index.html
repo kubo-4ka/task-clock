@@ -382,6 +382,7 @@
         <label class="field" data-review>Waiting 確認日 <input type="date" name="review"></label>
         <label class="check"><input type="checkbox" name="today"> 今日やる</label>
       </div>
+      <div class="row-gap wrap" id="doneRow" hidden><label class="check" title="印を付けて「保存」すると完了になります。外して保存すると未完了に戻ります"><input type="checkbox" name="done"> 完了</label><label class="field" id="doneDateField" title="後から完了にした時は、実際に終わった日に直してください" hidden>完了日 <input type="date" name="doneDate"></label></div>
       <p class="muted small" id="repeatHint"></p>
       <label class="field">メモ <textarea name="note" rows="3"></textarea></label>
       <div id="taskDlgRecords" class="dlg-records"></div>

@@ -1,7 +1,7 @@
 'use strict';
 /* データ層：保存・正規化・マージ・集計の元になる問い合わせ */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const DATA_KEY = 'taskClock.data.v1';
 const SETTINGS_KEY = 'taskClock.settings.v1';
 const TIMER_KEY = 'taskClock.timer.v1';
@@ -346,10 +346,10 @@ function addTask(fields) {
 function updateTask(id, fields) {
   const t = getTask(id); if (!t) return null;
   const rename = ('title' in fields && fields.title !== t.title) || ('projectId' in fields && fields.projectId !== t.projectId) || ('category' in fields && fields.category !== t.category);
-  Object.assign(t, normTask({ ...t, ...fields }));
+  const wasDone = !!t.doneAt;
+  Object.assign(t, normTask({ ...t, ...fields })); // doneAt を渡すと、その日時を完了日にする
   if (fields.today === true) t.todayDate = todayKey();
   if ('done' in fields) {
-    const wasDone = !!t.doneAt;
     t.doneAt = fields.done ? (t.doneAt || now()) : 0;
     if (fields.done && !wasDone) t.spawnedId = spawnNextOccurrence(t);
     if (!fields.done && wasDone) dropUntouchedSpawn(t); // 未完了に戻したら、作った次回も（まだ手を付けていなければ）消す
