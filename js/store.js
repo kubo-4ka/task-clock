@@ -1,7 +1,7 @@
 'use strict';
 /* データ層：保存・正規化・マージ・集計の元になる問い合わせ */
 
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.3.0';
 const DATA_KEY = 'taskClock.data.v1';
 const SETTINGS_KEY = 'taskClock.settings.v1';
 const TIMER_KEY = 'taskClock.timer.v1';
@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS = {
   sessionIdleHours: 3,       // 最後の記録からこの時間空いたら、その日の勤務は終わったものとみなす
   monthOverLimitHours: 45,   // 月の基準超過（時間外）の上限目安
   // 詰まり・通知
+  ageMode: 'calendar',       // 放置などの日数の数え方（calendar: 暦日 / work: 勤務日）
   inboxStaleDays: 3,
   waitingStaleDays: 7,
   alertEnabled: true,
@@ -546,6 +547,15 @@ function stopTimer({ endAt = now(), discard = false } = {}) {
 }
 
 /* ---------- アラート（詰まり検出） ---------- */
+/* 放置などの経過日数。勤務日で数える時は、起点の日を0日目とし、翌日以降の勤務日だけ数える */
+const ageUnit = () => store.settings.ageMode === 'work' ? '勤務日' : '日';
+function ageDays(fromTs) {
+  if (store.settings.ageMode !== 'work') return daysBetween(fromTs);
+  const from = bizDayKey(fromTs);
+  let n = 0;
+  for (let k = todayKey(), i = 0; k > from && i < 4000; k = dateKey(addDays(parseDateKey(k), -1)), i++) if (isWorkday(k)) n++;
+  return n;
+}
 function taskAlert(t) {
   const s = store.settings;
   if (t.done) return null;
@@ -558,12 +568,12 @@ function taskAlert(t) {
   }
   if (t.state === 'waiting' && t.review && t.review <= todayKey()) return { kind: 'waiting_review', severity: 'critical', label: '確認日到来', detail: `確認日 ${fmtDue(t.review)}` };
   if (t.state === 'inbox') {
-    const age = daysBetween(t.createdAt);
-    if (age >= num(s.inboxStaleDays, 3)) return { kind: 'inbox_stale', severity: 'warning', label: 'Inbox放置', detail: `${age}日間 Inbox のまま` };
+    const age = ageDays(t.createdAt);
+    if (age >= num(s.inboxStaleDays, 3)) return { kind: 'inbox_stale', severity: 'warning', label: 'Inbox放置', detail: `${age}${ageUnit()}間 Inbox のまま` };
   }
   if (t.state === 'waiting' && !t.review) {
-    const age = daysBetween(t.updatedAt);
-    if (age >= num(s.waitingStaleDays, 7)) return { kind: 'waiting_stale', severity: 'warning', label: 'Waiting長期化', detail: `${age}日間 更新なし・確認日なし` };
+    const age = ageDays(t.updatedAt);
+    if (age >= num(s.waitingStaleDays, 7)) return { kind: 'waiting_stale', severity: 'warning', label: 'Waiting長期化', detail: `${age}${ageUnit()}間 更新なし・確認日なし` };
   }
   if (t.estimateMin > 0) {
     const act = taskActualSec(t.id) / 60;

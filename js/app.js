@@ -355,10 +355,10 @@ function renderHome() {
     </div>`).join('') + (alerts.length > 12 ? `<p class="muted small">ほか ${alerts.length - 12}件</p>` : '') : '<div class="empty">詰まりはありません 👍</div>';
 
   renderTimeline(recs, gaps, ws);
-  // 翌営業日が期日：休日をはさむ時は、その間の日付の分も出す
+  // 翌勤務日が期日：休日をはさむ時は、その間の日付の分も出す
   const nextKey = nextWorkKey(key), soon = active.filter(t => t.due && t.due.slice(0, 10) > key && t.due.slice(0, 10) <= nextKey).sort(taskSort);
   $('#nextDayHint').textContent = `${fmtDayFull(nextKey)}${dateKey(addDays(parseDateKey(key), 1)) < nextKey ? ' まで（間の休日を含む）' : ''}`;
-  $('#nextDayList').innerHTML = soon.length ? soon.map(t => taskCard(t)).join('') : '<div class="empty">翌営業日が期日のタスクはありません</div>';
+  $('#nextDayList').innerHTML = soon.length ? soon.map(t => taskCard(t)).join('') : '<div class="empty">翌勤務日が期日のタスクはありません</div>';
   const next = active.filter(t => t.state === 'next' && !isToday(t)).sort(taskSort);
   $('#nextList').innerHTML = next.length ? next.slice(0, 10).map(t => taskCard(t)).join('') + (next.length > 10 ? `<p class="muted small">ほか ${next.length - 10}件</p>` : '') : '<div class="empty">Next はありません。Inbox を振り分けましょう</div>';
 }
@@ -942,7 +942,7 @@ function renderSettings() {
   renderHolidays();
   set('#setOsNotify', s.osNotify); set('#setOsAlways', s.osNotifyAlways);
   set('#setIdleMin', s.idleNotifyMin); set('#setRunMin', s.runNotifyMin); set('#setRemind', s.remindBeforeMin);
-  set('#setAlert', s.alertEnabled); set('#setAlertInterval', String(s.alertIntervalMinutes)); set('#setInbox', s.inboxStaleDays); set('#setWaiting', s.waitingStaleDays);
+  set('#setAlert', s.alertEnabled); set('#setAlertInterval', String(s.alertIntervalMinutes)); set('#setAgeMode', s.ageMode); set('#setInbox', s.inboxStaleDays); set('#setWaiting', s.waitingStaleDays);
   set('#setSyncPath', s.syncPathNote); set('#setAutoExport', s.autoExport); set('#setCloseWarn', s.closeWarn);
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   $('#notifyPerm').textContent = { granted: '許可済み', denied: 'ブロック中（ブラウザ設定で許可）', default: '未許可', unsupported: '非対応' }[perm];
@@ -1074,6 +1074,7 @@ function bindSettings() {
   on('#setRemind', 'change', el => { s.remindBeforeMin = Math.max(0, num(el.value, 15)); });
   on('#setAlert', 'change', el => { s.alertEnabled = el.checked; });
   on('#setAlertInterval', 'change', el => { s.alertIntervalMinutes = num(el.value, 120); });
+  on('#setAgeMode', 'change', el => { s.ageMode = el.value; });
   on('#setInbox', 'change', el => { s.inboxStaleDays = Math.max(1, num(el.value, 3)); });
   on('#setWaiting', 'change', el => { s.waitingStaleDays = Math.max(1, num(el.value, 7)); });
   on('#setSyncPath', 'change', el => { s.syncPathNote = el.value.trim(); });

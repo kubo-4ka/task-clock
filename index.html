@@ -84,7 +84,7 @@
         <div id="gapList" class="gap-list"></div>
       </section>
       <section class="panel span-2">
-        <div class="panel-head"><h2>翌営業日が期日</h2><span class="muted small" id="nextDayHint"></span></div>
+        <div class="panel-head"><h2>翌勤務日が期日</h2><span class="muted small" id="nextDayHint"></span></div>
         <div id="nextDayList" class="task-list"></div>
       </section>
       <section class="panel span-2">
@@ -299,9 +299,13 @@
           <label class="field">間隔
             <select id="setAlertInterval"><option value="30">30分</option><option value="60">1時間</option><option value="120">2時間</option><option value="240">4時間</option></select>
           </label>
+          <label class="field">放置などの日数の数え方
+            <select id="setAgeMode"><option value="calendar">暦日（土日祝も数える）</option><option value="work">勤務日（休日を数えない）</option></select>
+          </label>
           <label class="field">Inbox放置とみなす日数 <input type="number" id="setInbox" min="1" max="60"></label>
           <label class="field">Waiting長期化とみなす日数 <input type="number" id="setWaiting" min="1" max="90"></label>
         </div>
+        <p class="muted small">「日数の数え方」は Inbox放置と Waiting長期化に効きます。登録・更新した日を0日目とし、勤務日の時は「休日」に登録した日と休みの曜日を数えません。</p>
         <button class="btn ghost small" id="testAlarmBtn">テスト通知</button>
         <p class="muted small">通知はアプリ（またはタブ）を開いている間だけ動きます。最小化していても通知されます。</p>
       </details>
